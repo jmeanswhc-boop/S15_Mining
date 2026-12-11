@@ -1,0 +1,13 @@
+# Overlay for oro/docker-compose.yml so the Docker local runner can see OUR agents and write
+# OUR logs without touching the upstream checkout. The mounts use the same path on the host
+# and in the container because the runner hands paths to sibling sandbox containers through
+# the docker socket (it only translates /app and /workspace paths).
+#   docker compose -f oro/docker-compose.yml -f ops/compose.local.yml --project-directory oro \
+#       --profile test run --rm test --agent-file ${ORO_ROOT}/agents/icdi/agent.py --problems 10 --seed 101
+services:
+  test:
+    volumes:
+      - ${ORO_ROOT}/agents:${ORO_ROOT}/agents:ro
+      - ${ORO_ROOT}/logs/environment-runs:${ORO_ROOT}/logs/environment-runs
+    environment:
+      - LOCAL_OUTPUT_ROOT=${ORO_ROOT}/logs/environment-runs

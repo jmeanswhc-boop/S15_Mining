@@ -1,0 +1,39 @@
+# Codex execpolicy rules for the ORO SN15 repo (mirror of .claude/settings.json permissions; AGENTS.md hard rules 1-3, 9).
+# The shared guard (harness/guard.py via .codex/hooks.json) enforces the same and more; these are a second layer.
+# Check: codex execpolicy check --rules .codex/rules/oro.rules -- <command...>
+
+prefix_rule(
+    pattern = ["btcli", ["subnet", "subnets", "s"], "register"],
+    decision = "forbidden",
+    justification = "Registration burns TAO: the user runs it (AGENTS.md rule 1). Give them the exact command.",
+)
+prefix_rule(
+    pattern = ["btcli", ["wallet", "w", "wallets"], ["transfer", "regen_coldkey", "regen_hotkey", "regen_coldkeypub", "new_coldkey", "new_hotkey", "create", "swap_hotkey"]],
+    decision = "forbidden",
+    justification = "Moves funds or touches keys (AGENTS.md rule 1).",
+)
+prefix_rule(
+    pattern = ["btcli", ["stake", "st"]],
+    decision = "forbidden",
+    justification = "Staking moves funds (AGENTS.md rule 1).",
+)
+prefix_rule(
+    pattern = ["oro", "inference", "connect"],
+    decision = "forbidden",
+    justification = "The user connects OpenRouter (AGENTS.md rule 2).",
+)
+prefix_rule(
+    pattern = ["btcli"],
+    decision = "prompt",
+    justification = "btcli always asks the user first (AGENTS.md rule 2).",
+)
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "forbidden",
+    justification = "Local repo only; there is no remote (AGENTS.md rule 9).",
+)
+prefix_rule(
+    pattern = [["oro", ".venv/bin/oro"], "submit"],
+    decision = "prompt",
+    justification = "Submit only after the gate with evidence in docs/ops/submissions.md (AGENTS.md rule 3).",
+)

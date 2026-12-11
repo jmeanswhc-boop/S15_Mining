@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.bittensor/**)",
+      "Read(.env)",
+      "Read(**/.env)",
+      "Bash(oro inference connect *)",
+      "Bash(btcli subnet register *)",
+      "Bash(btcli subnets register *)",
+      "Bash(btcli s register *)",
+      "Bash(btcli wallet transfer *)",
+      "Bash(btcli w transfer *)",
+      "Bash(btcli stake *)",
+      "Bash(btcli wallet regen *)"
+    ],
+    "ask": [
+      "Bash(btcli *)",
+      "Bash(git push *)"
+    ],
+    "allow": [
+      "Bash(oro submit *)",
+      "Bash(oro pin *)",
+      "Bash(oro unpin *)"
+    ]
+  }
+}

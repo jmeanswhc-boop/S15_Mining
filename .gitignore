@@ -1,0 +1,23 @@
+# upstream checkout (read-only, tracked separately)
+oro/
+
+# secrets
+.env
+**/.env
+
+# environments, logs, data
+.venv/
+logs/
+data/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# harness runtime state (local, per machine; never committed)
+harness/state/
+harness/claims/
+.claude/settings.local.json
+logs/local/.runner.lock
