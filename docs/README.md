@@ -12,6 +12,9 @@ contains that miner's unreleased design (one session = one miner, AGENTS.md rule
 | `exec-plans/tech-debt.md` | known gaps in tooling/harness, with priority | shared | log |
 | `exec-plans/completed/2026-12-11-harness-adoption.md` | this restructure: what changed and why | shared | done |
 
+Review files: `miners/<m>/reviews/*.md` (Codex reviews of Claude's miner code, lane-bound) and `research/reviews/*.md`
+(Claude reviews of Codex tooling) are not listed one by one; `harness/check.py` skips those folders.
+
 Old paths: `notes/*.md` are symlinks to the files above until the transition ends (`exec-plans/tech-debt.md` item 1).
 Write to the `docs/` path; never replace a `notes/` symlink with a real file.
 

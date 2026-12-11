@@ -68,7 +68,16 @@ expect("allow", bash("COLUMNS=260 btcli wallet overview --wallet-name icdi_oro -
 # R3 submit gate
 expect("block", bash(f"oro submit --agent-name x --agent-file {AGENT} --wallet-name icdi_oro --wallet-hotkey icdi"), "R3 no evidence")
 SUB.write_text(f"### gate ... sha256 {SHA12}\n")
-expect("allow", bash(f".venv/bin/oro submit --agent-name x --agent-file {AGENT} --wallet-name icdi_oro --wallet-hotkey icdi"), "R3 with evidence")
+SUBMIT = f".venv/bin/oro submit --agent-name x --agent-file {AGENT} --wallet-name icdi_oro --wallet-hotkey icdi"
+expect("block", bash(SUBMIT), "R3 evidence but not verified")
+SUB.write_text(f"### gate ... sha256 {SHA12}\nVerified-by: claude 2026-12-12 sha256 {SHA12} PASS\n")
+expect("block", bash(SUBMIT), "R3 self-verification does not count")
+SUB.write_text(f"### gate ... sha256 {SHA12}\nVerified-by: codex 2026-12-12 09:00 UTC sha256 {SHA12} a-e re-checked -> FAIL\n")
+expect("block", bash(SUBMIT), "R3 verification FAIL")
+SUB.write_text(f"### gate ... sha256 {SHA12}\nVerified-by: codex 2026-12-12 09:00 UTC sha256 {SHA12} a-e re-checked -> PASS\n")
+expect("allow", bash(SUBMIT), "R3 verified by codex")
+SUB.write_text(f"### gate ... sha256 {SHA12}\nUser-override: {SHA12} 2026-12-12 user: 'submit, no time for review'\n")
+expect("allow", bash(SUBMIT), "R3 user override")
 expect("block", bash("oro submit --agent-name x --wallet-hotkey icdi"), "R3 no file")
 expect("allow", bash("oro pin --wallet-name icdi_oro --wallet-hotkey icdi"), "R3 pin ok")
 # R4 upstream read-only
@@ -105,6 +114,22 @@ expect("allow", codex("sed -n 1,20p agents/icdi/agent.py", sid="L1"), "R6 codex 
 expect("block", bash("rm -rf harness/state/sessions"), "R7 rm state")
 expect("block", bash("python3 harness/guard.py unbind"), "R7 unbind")
 expect("allow", bash("cat harness/state/guard.log"), "R7 read log ok")
+expect("allow", bash("python3 - <<'EOF'\nx = 'harness/state/ is the guard folder'  # a > b\nEOF"), "R7 heredoc mention ok")
+# R8 push
+expect("block", bash("git push public main"), "R8 git push")
+expect("block", codex("git -C . push --force public main"), "R8 codex push", "codex")
+expect("allow", bash("python3 harness/publish.py --push"), "R8 publish script ok")
+# R9 roles: Codex never writes miner code; it may read it (lane-bound) and write reviews
+expect("block", tool("apply_patch", sid="K1", input="*** Begin Patch\n*** Update File: agents/tosky/v2/agent.py\n*** End Patch"), "R9 codex patch agent", "codex")
+expect("block", codex("cp /tmp/x.py agents/icdi/agent.py", sid="K2"), "R9 codex cp into agent", "codex")
+expect("allow", codex("sed -n 1,40p agents/icdi/agent.py", sid="K2"), "R9 codex read ok", "codex")
+expect("allow", tool("apply_patch", sid="K2", input="*** Begin Patch\n*** Add File: docs/miners/icdi/reviews/r1.md\n*** End Patch"), "R9 codex review ok", "codex")
+expect("allow", tool("Edit", sid="K3", file_path="agents/tosky/v2/agent.py", old_string="a", new_string="b"), "R9 claude builds ok")
+# R10 sign-off lines
+expect("block", tool("Edit", sid="K4", file_path="docs/ops/submissions.md", old_string="x", new_string="Verified-by: codex 2026 PASS"), "R10 claude forges codex")
+expect("allow", tool("apply_patch", sid="K5", input="*** Begin Patch\n*** Update File: docs/ops/submissions.md\n+Verified-by: codex 2026 sha256 abc PASS\n*** End Patch"), "R10 codex signs", "codex")
+expect("allow", tool("Edit", sid="K4", file_path="docs/ops/submissions.md", old_string="x", new_string="User-override: abc 2026 user said ok"), "R10 override ok")
+expect("allow", tool("Edit", sid="K4", file_path="harness/README.md", old_string="x", new_string="format: Verified-by: codex ..."), "R10 docs example ok")
 
 if FAILS:
     print("FAIL", len(FAILS))

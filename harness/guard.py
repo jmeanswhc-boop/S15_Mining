@@ -15,6 +15,10 @@ Mechanises AGENTS.md hard rules that a regex can see (it is a seatbelt, not a sa
   R6 miner lanes   one session = one miner: a session that touched icdi's unreleased code/notes cannot touch tosky's, and
                    vice versa (rule: never copy unpublished code/prompts between hotkeys). Metric-only tools are exempt.
   R7 harness state harness/state/ is written by this guard only
+  R8 push          no raw `git push`; harness/publish.py is the only way out (public-safe subset)
+  R9 roles         Codex never writes miner code (agents/icdi|tosky|tests): Claude Code builds both miners
+  R10 sign-off     a 'Verified-by: <tool>' line in the submissions log is written by that tool only
+  R3 also needs    'Verified-by: codex ... <sha12> ... PASS' or 'User-override: <sha12>' (two-person rule)
 Every block message says what to do instead. Internal errors fail OPEN with a loud warning (logged to harness/state/).
 """
 from __future__ import annotations
@@ -205,6 +209,15 @@ def r3_submit(segs):
                 "(skill oro-submit-gate: static check, local non-inferiority, spend, similarity, cooldown), write the evidence "
                 "block with this sha256 and the exact command FIRST, then submit (AGENTS.md hard rule 3)."
             )
+        verified = re.search(rf"Verified-by:\s*codex\b[^\n]*{sha12}[^\n]*\bPASS\b", logs, re.I)
+        override = re.search(rf"User-override:\s*{sha12}", logs)
+        if not (verified or override):
+            raise Block(
+                f"R3 two-person rule: {sha12} has evidence but no independent verification. Add a board row in harness/BOARD.md "
+                f"(owner codex: 'verify <hotkey> {sha12}'); Codex re-checks the gate (skill oro-verify-gate) and writes "
+                f"'Verified-by: codex <date> sha256 {sha12} ... PASS'. If the user waives it (e.g. deadline), write "
+                f"'User-override: {sha12} <date> <the user's words>' in the log."
+            )
 
 
 WRITE_PROGS = {"rm", "mv", "cp", "touch", "mkdir", "rmdir", "tee", "truncate", "chmod", "chown", "ln", "patch", "install", "rsync"}
@@ -217,6 +230,67 @@ def _is_upstream(p: str) -> bool:
 
 def _redirect_targets(cmd: str):
     return re.findall(r"(?<![0-9&<])>>?\s*([^\s;|&<>]+)", cmd)
+
+
+def write_targets(tool, cmd, segs, paths):
+    """Repo-relative paths this call writes (write tools, redirects, cp/mv/tee/rm/..., sed -i). Best effort."""
+    out = [rel(p) for p in paths] if tool in WRITE_TOOLS else []
+    out += [rel(p) for p in _redirect_targets(cmd)]
+    for t in segs:
+        prog = os.path.basename(t[0])
+        args = [a for a in t[1:] if not a.startswith("-")]
+        if prog in WRITE_PROGS:
+            out += [rel(a) for a in (args[-1:] if prog in ("cp", "mv", "ln", "install", "rsync") else args)]
+        if prog == "sed" and any(a.startswith("-i") or a == "--in-place" for a in t[1:]):
+            out += [rel(a) for a in args[1:]]
+    return out
+
+
+MINER_CODE = re.compile(r"^agents/(?:icdi|tosky|tests)/")
+
+
+def r8_push(segs):
+    for t in segs:
+        if os.path.basename(t[0]) == "git" and "push" in t[1:4]:
+            raise Block(
+                "R8 push: agents never run `git push`. The only way out is `python3 harness/publish.py --push` (allowlisted, "
+                "leak-scanned export of the public-safe subset to the PUBLIC GitHub repo), and only when the user asks. "
+                "Private main never leaves this machine (a pre-push hook also refuses it)."
+            )
+
+
+def r9_roles(tool_flag, tool, cmd, segs, paths):
+    """Roles (user decision R1, 2026-12-11): Claude Code builds both miners; Codex never writes miner code."""
+    if tool_flag != "codex":
+        return
+    if any(MINER_CODE.match(p) for p in write_targets(tool, cmd, segs, paths)):
+        raise Block(
+            "R9 roles: miner code under agents/icdi, agents/tosky, agents/tests is built by Claude Code only (user decision R1). "
+            "Write your findings as a review in docs/miners/<m>/reviews/ (or a board row in harness/BOARD.md) and Claude applies them."
+        )
+
+
+SIGNOFF = re.compile(r"Verified-by:\s*(\w+)", re.I)
+
+
+def r10_signoff(tool_flag, tool, cmd, payload):
+    """Nobody writes the other tool's gate sign-off line into the submissions log."""
+    ti = payload.get("tool_input") or {}
+    targets_log = any(rel(p).endswith("docs/ops/submissions.md") or rel(p).endswith("notes/submissions.md")
+                      for p in extract(payload)[2]) or "submissions.md" in cmd
+    if not targets_log:
+        return
+    texts = [cmd] + [s for k, s in (ti.items() if isinstance(ti, dict) else []) if k in ("content", "new_string") and isinstance(s, str)]
+    texts += [e.get("new_string", "") for e in (ti.get("edits") or []) if isinstance(e, dict)] if isinstance(ti, dict) else []
+    texts += [s for s in _strings(ti) if s.startswith("*** Begin Patch")]
+    for t in texts:
+        for m in SIGNOFF.finditer(t or ""):
+            if m.group(1).lower() != tool_flag:
+                raise Block(
+                    f"R10 sign-off: a 'Verified-by: {m.group(1)}' line can only be written by {m.group(1)} itself. "
+                    "Ask for verification with a board row in harness/BOARD.md (owner codex, task 'verify <hotkey> <sha12>'); "
+                    "if the user waives it, write 'User-override: <sha12> <date> <the user's words>' instead."
+                )
 
 
 def r4_upstream(tool, cmd, segs, paths):
@@ -329,10 +403,9 @@ def r6_lanes(tool_flag, payload, lanes):
                                   "cwd": os.getcwd()}))
 
 
-def r7_state(tool, cmd, paths):
-    hit = any(rel(p).startswith("harness/state") for p in paths) if tool in WRITE_TOOLS else False
-    if re.search(r"harness/state\b", cmd) and re.search(r"\b(rm|mv|cp|tee|sed|truncate|echo|printf|cat\s*>)\b|>", cmd):
-        hit = True
+def r7_state(tool, cmd, segs, paths):
+    # only real write targets count (a heredoc that merely mentions the folder is fine)
+    hit = any(p.startswith("harness/state") for p in write_targets(tool, cmd, segs, paths))
     if re.search(r"harness/guard\.py\s+unbind", cmd):
         hit = True
     if hit:
@@ -346,9 +419,12 @@ def evaluate(payload: dict, tool_flag: str) -> None:
     ti = payload.get("tool_input") or {}
     r1_secrets(cmd, paths)
     r2_chain(segs)
-    r7_state(tool, cmd, paths)
+    r7_state(tool, cmd, segs, paths)
+    r8_push(segs)
+    r10_signoff(tool_flag, tool, cmd, payload)
     r3_submit(segs)
     r4_upstream(tool, cmd, segs, paths)
+    r9_roles(tool_flag, tool, cmd, segs, paths)
     r5_untrusted(segs)
     r6_lanes(tool_flag, payload, touched_lanes(tool, cmd, segs, paths, ti))
 

@@ -6,7 +6,9 @@ description: Start-of-session routine for the ORO SN15 repo (Claude Code or Code
 # Start a session (either tool)
 
 1. Read `harness/STATUS.md` (live state: what races, cooldowns, spend, what runs, what waits on the user).
-2. `python3 harness/claim.py list` (who works on what right now) and `ls -t harness/handoffs/ | head -3` (read the newest that concerns you).
+2. `harness/BOARD.md`: your rows (owner = your tool). Roles: Claude Code builds the miners; Codex does operations,
+   verification, reviews, tooling, analysis (`harness/README.md` "Roles" and "Daily timetable"). Pick ONE row; set it to `doing`.
+   Then `python3 harness/claim.py list` (who works on what right now) and `ls -t harness/handoffs/ | head -3`.
 3. Open the active plan you will continue: `ls docs/exec-plans/active/`. No plan for multi-step work? Create one from
    `docs/exec-plans/README.md` before starting.
 4. Choose ONE lane for this session: `icdi`, `tosky` or `shared` (ops/research/docs/harness). The guard binds the session to

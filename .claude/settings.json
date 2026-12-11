@@ -22,5 +22,19 @@
       "Bash(oro pin *)",
       "Bash(oro unpin *)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/harness/guard.py\" --tool claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

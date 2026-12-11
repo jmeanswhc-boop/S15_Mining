@@ -5,6 +5,8 @@ description: Independent review in the ORO SN15 repo of a change made by the oth
 
 # Cross-review (the tool that did not write the change reviews it)
 
+Default direction (user decision R1): Codex reviews Claude's miner code; Claude reviews Codex's ops/harness changes.
+
 Scope first: a review of miner code binds this session to that miner (guard R6). Review one miner per session.
 
 1. Find the change: the plan's progress log / handoff names the files and commits. `git log --format='%h %s' -- <paths>`
@@ -17,6 +19,8 @@ Scope first: a review of miner code binds this session to that miner (guard R6).
    - **Correctness**: the change does what the plan says; failure paths (tool errors, empty results, confusion replies) handled.
    - **Evidence**: gate numbers in `docs/ops/submissions.md` match the run dirs (`ops/local_report.py compare` re-run is free).
    - **Separation**: nothing that looks copied from the other miner (`ops/similarity.py` sibling numbers, not reading its code).
-3. Write the review as a handoff (`harness/handoffs/...-review-<slug>.md`) or in the plan: verdict (ok / changes needed / blocker),
-   findings ranked by severity. Do not fix the author's code in the same breath unless asked: the author (or a handoff) applies fixes.
+3. Write the review to `docs/miners/<m>/reviews/<YYYY-MM-DD>-<slug>.md` (miner code) or `docs/research/reviews/<date>-<slug>.md`
+   (ops/harness changes): verdict (ok / changes needed / blocker), findings ranked by severity, each with an id (R-1, R-2...).
+   Add a board row `apply review <file>` owned by the author. Codex never edits miner code (guard R9): Claude applies the
+   fixes and answers each finding in the review file (fixed / won't fix + why).
 4. Tools: Codex can run `codex review`; Claude Code has `/code-review`. Their output is input to this checklist, not a substitute.

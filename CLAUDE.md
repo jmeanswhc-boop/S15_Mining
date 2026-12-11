@@ -2,6 +2,9 @@
 
 # Claude Code specifics (everything shared lives in AGENTS.md, so Codex sees it too)
 
+- **Your role: builder of both miners** (decision R1). Work one miner per session; request Codex's verification and reviews
+  through `harness/BOARD.md`; apply review findings; submit only after Codex's PASS line or a logged user override.
+
 - Skills: `.claude/skills` is a symlink to `.agents/skills` (same skills as Codex): `oro-session`, `oro-handoff`,
   `oro-daily-cycle`, `oro-local-test`, `oro-submit-gate`, `oro-cross-review`.
 - Guard: `harness/guard.py --tool claude` as a PreToolUse hook in `.claude/settings.json` (hooks load at session start).

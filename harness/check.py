@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ERR, WARN = [], []
 PATH_PREFIXES = ("docs/", "ops/", "harness/", "agents/", "research/", ".agents/", ".codex/", ".claude/")
 # created at run time or on first use (not errors when absent)
-RUNTIME_PATHS = {"harness/claims", "harness/state", "harness/handoffs/archive", "logs/local/.runner.lock", "logs/local/.runner.holder"}
+RUNTIME_PATHS = {"harness/claims", "harness/state", "harness/handoffs/archive", "logs/local/.runner.lock", "logs/local/.runner.holder",
+                 # planned by a board row (remove from here when the file lands)
+                 "ops/gate.py", "harness/status.py"}
 CHECKED_MD = ["AGENTS.md", "CLAUDE.md", "docs/README.md", "docs/ARCHITECTURE.md", "docs/ops/runbook.md",
               "docs/exec-plans/README.md", "harness/README.md", "harness/STATUS.md", "harness/handoffs/README.md"]
 
@@ -51,7 +53,8 @@ def check_entrypoints():
 def check_docs_index():
     idx = text("docs/README.md")
     listed = set(re.findall(r"^\|\s*`([^`]+\.md)`", idx, re.M))
-    actual = {p.relative_to(ROOT / "docs").as_posix() for p in (ROOT / "docs").rglob("*.md")} - {"README.md"}
+    actual = {p.relative_to(ROOT / "docs").as_posix() for p in (ROOT / "docs").rglob("*.md")
+              if "/reviews/" not in p.relative_to(ROOT / "docs").as_posix()} - {"README.md"}
     for missing in sorted(actual - listed):
         err(f"docs/{missing} is not in the docs/README.md index: add a row (doc | what | lane | status).")
     for stale in sorted(listed - actual):
@@ -152,6 +155,44 @@ def check_status_and_claims():
             warn(f"expired claim {c.get('scope')} by {c.get('by')}: release it if it is yours (harness/claim.py release ...).")
 
 
+BOARD_OWNERS = {"claude", "codex", "user"}
+BOARD_LANES = {"icdi", "tosky", "shared"}
+BOARD_STATUS = {"todo", "doing", "blocked", "review", "done"}
+
+
+def check_board():
+    b = text("harness/BOARD.md")
+    if not b:
+        err("harness/BOARD.md missing: it is where Claude, Codex and the user assign work (harness/README.md).")
+        return
+    ids, section = set(), None
+    for line in b.splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip().lower()
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
+        if len(cells) < 7 or cells[0] in ("id", "") or set(cells[0]) <= {"-"}:
+            continue
+        rid, task, owner, lane, status = cells[:5]
+        where = f"harness/BOARD.md row {rid}"
+        if rid in ids:
+            err(f"{where}: duplicate id; give the new row the next free id.")
+        ids.add(rid)
+        if owner not in BOARD_OWNERS:
+            err(f"{where}: owner '{owner}' must be one of {sorted(BOARD_OWNERS)}.")
+        if lane not in BOARD_LANES:
+            err(f"{where}: lane '{lane}' must be one of {sorted(BOARD_LANES)} (one miner per row).")
+        if status not in BOARD_STATUS:
+            err(f"{where}: status '{status}' must be one of {sorted(BOARD_STATUS)}.")
+        if owner == "codex" and lane in ("icdi", "tosky") and re.search(r"\b(build|implement|code|fix)\b", task, re.I) \
+                and not re.search(r"\b(review|verify|audit|analy)", task, re.I):
+            warn(f"{where}: Codex does not write miner code (decision R1); make it a review/verify row, or give it to claude.")
+        if section == "open" and status == "done":
+            warn(f"{where}: done rows move to '## Done' at the next morning cycle.")
+        if section == "done" and status != "done":
+            err(f"{where}: row in '## Done' must have status done.")
+
+
 def check_guard_selftest():
     r = subprocess.run([sys.executable, str(ROOT / "harness" / "test_guard.py")], capture_output=True, text=True)
     if r.returncode != 0:
@@ -177,6 +218,7 @@ def main():
     check_hooks()
     check_plans()
     check_status_and_claims()
+    check_board()
     check_git_hygiene()
     if "--quick" not in sys.argv:
         check_guard_selftest()

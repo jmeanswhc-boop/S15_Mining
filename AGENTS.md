@@ -40,12 +40,18 @@ research, build, local test, submit, pin, monitor. **Never move funds.** Two hot
 8. **Miner separation**: never copy unpublished code/prompts between `icdi` and `tosky`. **One session works on one miner**
    (guard R6 binds a session to the first miner whose unreleased files it touches; the other miner then needs a fresh session).
    Compare the two only with metric tools (`ops/similarity.py`, `ops/static_check.py`, `sha256sum`, `wc`).
-9. `oro/` is read-only; never write into it. `harness/state/` is the guard's; never edit it. Never push (no remote exists).
+9. `oro/` is read-only; never write into it. `harness/state/` is the guard's; never edit it. **Never `git push`**: the GitHub repo
+   (github.com/jmeanswhc-boop/S15_Mining) is PUBLIC; only `python3 harness/publish.py --push` exports the allowlisted,
+   leak-scanned public-safe subset, and only when the user asks (decision P1). Miner code, strategy, research results and
+   submission logs never leave this machine; do not add them to the allowlist.
+10. **Roles** (decision R1): Claude Code builds both miners and submits; Codex never writes miner code (guard R9) and verifies
+   every submission independently: `oro submit` needs evidence plus Codex's signed PASS line, or the user's logged override
+   (guard R3, R10). Who does what and when: `harness/README.md` "Roles" and "Daily timetable"; tasks: `harness/BOARD.md`.
 
 ## Map
 | path | what | notes |
 |---|---|---|
-| `harness/` | how Claude Code and Codex work together: `README.md` (protocol), `STATUS.md` (live state), `handoffs/`, `claim.py`, `guard.py`, `check.py` | read `STATUS.md` first, every session |
+| `harness/` | how Claude Code and Codex work together: `README.md` (roles, timetable, protocols), `BOARD.md` (tasks + owners), `STATUS.md` (live state), `handoffs/`, `claim.py`, `guard.py`, `check.py`, `publish.py` | read `STATUS.md` + `BOARD.md` first, every session |
 | `docs/` | system of record: platform rules, decisions, strategy, research, per-miner design/provenance, ops runbook, exec plans | index `docs/README.md`; map `docs/ARCHITECTURE.md` |
 | `docs/exec-plans/` | `active/` plans with progress + decision logs, `completed/`, `tech-debt.md` | every multi-step task has a plan |
 | `agents/icdi/`, `agents/tosky/` | our two miners (each a single `agent.py`, ~0.7-0.8 MB); `submit/` = exact submitted files | lane-bound (rule 8) |
@@ -56,13 +62,18 @@ research, build, local test, submit, pin, monitor. **Never move funds.** Two hot
 | `oro/` upstream (ignored by git), `data/` duckdb + cache + released code, `logs/` runs, `.venv/` | not in git | |
 
 ## Working together (Claude Code + Codex): details in `harness/README.md`
-- **Start** (skill `oro-session`): read `harness/STATUS.md`, `python3 harness/claim.py list`, the newest `harness/handoffs/` note
-  and the active plan you continue. Take a claim (`claim.py take miner:tosky --by codex --note "..."`) before editing a miner,
+- **Roles**: Claude Code = builder (both miners: design, code, candidate test runs, gate evidence, submit).
+  Codex = operator, verifier, toolsmith, analyst (morning refresh + race results, qualifier/pin checks, gate verification
+  sign-off by 12:00 UTC on submit days, reviews of agent diffs, `ops/`/`harness/` tooling, post-race analysis, docs, publishing).
+  User = decisions and budgets. Requests between tools are rows in `harness/BOARD.md`.
+- **Start** (skill `oro-session`): read `harness/STATUS.md`, your rows in `harness/BOARD.md`, `python3 harness/claim.py list`,
+  the newest `harness/handoffs/` note and the active plan you continue. Take a claim (`claim.py take miner:tosky --by codex --note "..."`) before editing a miner,
   a shared script or before running the submit gate. A held claim means: help elsewhere, or review that work.
 - **Work**: one miner per session; one Docker test at a time (`ops/local_test.sh` takes `logs/local/.runner.lock`, exit 6 = busy);
   append to logs (`docs/ops/submissions.md`, plan progress logs), never rewrite another agent's entries; do not revert or
   "clean up" work you did not make without a handoff saying so.
-- **Help each other**: the tool that did not write a change reviews it (skill `oro-cross-review`) before it counts as gate evidence.
+- **Help each other**: the tool that did not write a change reviews it (skill `oro-cross-review`): Codex reviews miner code
+  (findings in `docs/miners/<m>/reviews/`, Claude applies them), Claude reviews Codex's gate/runner tooling. Verification: skill `oro-verify-gate`.
 - **End** (skill `oro-handoff`): update `harness/STATUS.md` and the plan, write a handoff if work continues, release claims,
   run `python3 harness/check.py`, commit with trailer `Agent: claude` or `Agent: codex`.
 - **Durable knowledge goes in `docs/`** (decisions -> `docs/decisions.md`), never only in a tool's private memory:
@@ -70,6 +81,7 @@ research, build, local test, submit, pin, monitor. **Never move funds.** Two hot
 
 ## Commands
 - Session state: `python3 harness/claim.py list`; harness lint: `python3 harness/check.py`; guard self-test: `python3 harness/test_guard.py`.
+- Public export (only when the user asks): `python3 harness/publish.py` (local commit to branch `public`), `--push` to GitHub.
 - Data: `ops/refresh.sh [--stages meta,races,parse] [--max-minutes N]` (resumable, flock-protected). Verify: `.venv/bin/python ops/verify_formulas.py`.
 - Local test: `ops/local_test.sh --agent agents/<m>/agent.py --label <m>-vN [--seeds "101 ... 110"] [--problems K] [--dry-run]`.
 - Compare: `.venv/bin/python ops/local_report.py compare logs/local/<base> logs/local/<cand>`; spend: `.venv/bin/python ops/spend.py status`.
